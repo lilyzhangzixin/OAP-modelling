@@ -364,7 +364,7 @@ int main(int argc, char** argv) {
         }
 
         // Progress reporting
-        if (rank == 0 && (pt_idx + 1) % 10 == 0) {
+        if (rank == 0 && (pt_idx + 1) % 50 == 0) {
             auto t_now = std::chrono::high_resolution_clock::now();
             std::chrono::duration<double> elapsed = t_now - t_after_dist;
             double comps_done = (pt_idx + 1) * N_time * N_omega;
