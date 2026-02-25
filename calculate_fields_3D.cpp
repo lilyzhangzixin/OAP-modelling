@@ -47,6 +47,10 @@ int main(int argc, char** argv) {
     int rank = 0, ntasks = 1;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &ntasks);
+    if (rank == 0) {
+    std::system("mkdir -p data");
+    }
+    MPI_Barrier(MPI_COMM_WORLD);
 
     auto t0 = std::chrono::high_resolution_clock::now();
 
@@ -230,8 +234,8 @@ int main(int argc, char** argv) {
 
     for (int k=0; k<6; ++k) {
         std::ostringstream oss;
-        oss << base_names[k] << ".rank" 
-            << std::setw(width) << std::setfill('0') << rank << ".bin";
+        oss << "data/" << base_names[k] << ".rank"
+        << std::setw(width) << std::setfill('0') << rank << ".bin";
         std::string fname = oss.str();
         out_files[k].open(fname, std::ios::binary | std::ios::out);
         if (!out_files[k]) {
