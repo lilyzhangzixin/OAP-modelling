@@ -14,28 +14,61 @@
 #include <cstdint> 
 
 #define _USE_MATH_DEFINES
+#include <cstdio>   // std::remove
+#include "grid_setting.h"
 
-// Configuration namespace - all grid parameters
-namespace {
-    // Physical constants
-    constexpr double c = 3.0e8;                    // Speed of light (m/s)
-    constexpr double wavelength = 800e-9;          // Central wavelength (m)
-    
-    // Omega (frequency) grid parameters
-    constexpr int N_omega = 5;                    // Number of omega points
-    constexpr double delta_omega = 1.0e13;         // Angular frequency spacing (rad/s)  
-    
-    // Calculate omega grid bounds (centered on carrier frequency)
-    constexpr double omega_center = 2.0 * M_PI * c / wavelength;
-    constexpr double omega_min = omega_center - (N_omega - 1) / 2.0 * delta_omega;
-    constexpr double omega_max = omega_center + (N_omega - 1) / 2.0 * delta_omega;
-    
-    // Time grid parameters
-    constexpr double t_min = 0;             // Minimum time (s)  
-    constexpr double t_max = 0;              // Maximum time (s)  
-    constexpr int N_time = 1;                     // Number of time points  
-    constexpr double d_time = (t_max - t_min) / (N_time > 1 ? N_time - 1 : 1);
+using namespace grid_settings;
+
+// ─── Checkpoint / walltime helpers ────────────────────────────────────────────
+
+// Returns the walltime limit in seconds, or -1.0 if no limit is set.
+// Accepts --walltime <seconds> as a CLI argument, or the WALLTIME_SECONDS env var.
+static double parse_walltime(int argc, char** argv) {
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::string(argv[i]) == "--walltime") {
+            try { return std::stod(argv[i + 1]); } catch (...) {}
+        }
+    }
+    const char* env = std::getenv("WALLTIME_SECONDS");
+    if (env) { try { return std::stod(env); } catch (...) {} }
+    return -1.0;
 }
+
+// Write a per-rank text checkpoint file.
+static void write_checkpoint(const std::string& fname,
+                              std::int64_t total_points, int ntasks,
+                              std::size_t next_pt_idx, std::size_t done) {
+    std::ofstream f(fname);
+    f << "total_points "  << total_points << "\n"
+      << "ntasks "        << ntasks        << "\n"
+      << "resume_pt_idx " << next_pt_idx   << "\n"
+      << "processed "     << done          << "\n";
+}
+
+// Attempt to load a checkpoint.
+// Returns true and fills resume_pt_idx / processed on success.
+// Returns false if the file does not exist or total_points / ntasks do not match.
+static bool load_checkpoint(const std::string& fname,
+                             std::int64_t expected_total_points, int expected_ntasks,
+                             std::size_t& resume_pt_idx, std::size_t& processed) {
+    std::ifstream f(fname);
+    if (!f) return false;
+    std::int64_t cp_tp = -1, cp_ri = -1, cp_pr = -1;
+    int          cp_nt = -1;
+    std::string  key;
+    while (f >> key) {
+        if      (key == "total_points" ) f >> cp_tp;
+        else if (key == "ntasks"       ) f >> cp_nt;
+        else if (key == "resume_pt_idx") f >> cp_ri;
+        else if (key == "processed"    ) f >> cp_pr;
+    }
+    if (cp_tp != expected_total_points || cp_nt != expected_ntasks) return false;
+    if (cp_ri < 0 || cp_pr < 0) return false;
+    resume_pt_idx = static_cast<std::size_t>(cp_ri);
+    processed     = static_cast<std::size_t>(cp_pr);
+    return true;
+}
+
 
 struct Point {
     double x, y, z;
@@ -53,6 +86,14 @@ int main(int argc, char** argv) {
     MPI_Barrier(MPI_COMM_WORLD);
 
     auto t0 = std::chrono::high_resolution_clock::now();
+
+    // ── Walltime limit ──────────────────────────────────────────────────────
+    const double walltime_limit = parse_walltime(argc, argv); // seconds; -1 = unlimited
+    const double safety_margin  = 120.0;                      // stop this many seconds before limit
+    if (rank == 0 && walltime_limit > 0.0) {
+        std::cout << "Walltime limit: " << walltime_limit << " s  (safety margin: "
+                  << safety_margin << " s)\n";
+    }
 
     const std::string in_fname = "points.csv";
 
@@ -206,6 +247,24 @@ int main(int argc, char** argv) {
 
     auto t_after_dist = std::chrono::high_resolution_clock::now();
 
+    // ── Per-rank checkpoint: detect and resume from a previous partial run ──
+    const int ckpt_width = static_cast<int>(
+        std::to_string(std::max(1, ntasks - 1)).size());
+    std::ostringstream ckpt_oss;
+    ckpt_oss << "checkpoint.rank"
+             << std::setw(ckpt_width) << std::setfill('0') << rank << ".txt";
+    const std::string ckpt_fname = ckpt_oss.str();
+
+    std::size_t resume_pt_idx = 0;
+    std::size_t processed     = 0;
+    bool resuming = load_checkpoint(ckpt_fname, total_points, ntasks,
+                                    resume_pt_idx, processed);
+    if (resuming) {
+        std::cerr << "Rank " << rank << ": resuming from checkpoint \"" << ckpt_fname
+                  << "\" — skipping to pt_idx=" << resume_pt_idx
+                  << ", already_processed=" << processed << "\n";
+    }
+
     // Generate omega and time grids
     std::vector<double> omega_grid(N_omega);
     for (int w = 0; w < N_omega; ++w) {
@@ -237,7 +296,10 @@ int main(int argc, char** argv) {
         oss << "data/" << base_names[k] << ".rank"
         << std::setw(width) << std::setfill('0') << rank << ".bin";
         std::string fname = oss.str();
-        out_files[k].open(fname, std::ios::binary | std::ios::out);
+        std::ios_base::openmode open_mode = resuming
+                                            ? (std::ios::binary | std::ios::app)
+                                            : (std::ios::binary | std::ios::out);
+        out_files[k].open(fname, open_mode);
         if (!out_files[k]) {
             std::cerr << "Rank " << rank << ": failed to open " << fname << " for write\n";
             MPI_Abort(MPI_COMM_WORLD, 2);
@@ -253,11 +315,12 @@ int main(int argc, char** argv) {
     p.mpi_rank = rank;
     p.first_call = true;
 
-    // Triple nested loop: spatial points → time → omega
-    std::size_t processed = 0;
+    // (processed and resume_pt_idx are initialised above from checkpoint or zero)
+    bool timed_out = false;
     const std::complex<double> I(0.0, 1.0);
 
-    for (std::size_t pt_idx = 0; pt_idx < my_points.size(); ++pt_idx) {
+    // Triple nested loop: spatial points → time → omega
+    for (std::size_t pt_idx = resume_pt_idx; pt_idx < my_points.size(); ++pt_idx) {
         const Point &pt = my_points[pt_idx];
         p.xP = pt.x;
         p.yP = pt.y;
@@ -301,7 +364,7 @@ int main(int argc, char** argv) {
         }
 
         // Progress reporting
-        if (rank == 0 && (pt_idx + 1) % 10 == 0) {
+        if (rank == 0 && (pt_idx + 1) % 50 == 0) {
             auto t_now = std::chrono::high_resolution_clock::now();
             std::chrono::duration<double> elapsed = t_now - t_after_dist;
             double comps_done = (pt_idx + 1) * N_time * N_omega;
@@ -309,6 +372,28 @@ int main(int argc, char** argv) {
             std::cout << "Rank 0: processed " << (pt_idx + 1) << "/" << my_points.size()
                       << " spatial points (" << comps_done 
                       << " computations, " << rate << " comps/s)\n";
+        }
+
+        // ── Walltime check: stop cleanly before the scheduler kills us ────────
+        if (walltime_limit > 0.0) {
+            auto t_check = std::chrono::high_resolution_clock::now();
+            std::chrono::duration<double> elapsed_wall = t_check - t0;
+            if (elapsed_wall.count() >= walltime_limit - safety_margin) {
+                // Flush all output files before stopping
+                for (int k = 0; k < 6; ++k) out_files[k].flush();
+                // Checkpoint: next run starts at pt_idx + 1
+                write_checkpoint(ckpt_fname, total_points, ntasks, pt_idx + 1, processed);
+                std::chrono::duration<double> elapsed_compute = t_check - t_after_dist;
+                std::cerr << "WALLTIME_LIMIT: Rank " << rank << "/" << ntasks
+                          << " — stopping after pt_idx=" << (pt_idx + 1)
+                          << "/" << my_points.size() << " spatial points"
+                          << ", processed=" << processed << " computations"
+                          << ", elapsed=" << elapsed_wall.count() << "s"
+                          << ", compute=" << elapsed_compute.count() << "s"
+                          << " — checkpoint written to \"" << ckpt_fname << "\"\n";
+                timed_out = true;
+                break;
+            }
         }
     }
 
@@ -322,16 +407,20 @@ int main(int argc, char** argv) {
     std::chrono::duration<double> compute_time = t1 - t_after_dist;
     std::chrono::duration<double> total_time = t1 - t0;
 
-    std::cerr << "Rank " << rank << "/" << ntasks
-              << " processed " << my_points.size() << " spatial points × "
-              << N_time << " times × " << N_omega << " omegas = "
-              << processed << " computations. "
-              << "dist(s)=" << dist_time.count()
-              << " compute(s)=" << compute_time.count()
-              << " total(s)=" << total_time.count()
-              << "\n";
+    if (!timed_out) {
+        // Normal completion: remove the checkpoint file if one existed
+        std::remove(ckpt_fname.c_str());
+        std::cerr << "COMPLETED: Rank " << rank << "/" << ntasks
+                  << " — " << my_points.size() << " spatial points × "
+                  << N_time << " times × " << N_omega << " omegas = "
+                  << processed << " computations"
+                  << " | dist(s)=" << dist_time.count()
+                  << " compute(s)=" << compute_time.count()
+                  << " total(s)=" << total_time.count()
+                  << "\n";
+    }
 
-    if (rank == 0) {
+    if (!timed_out && rank == 0) {
         std::int64_t total_computations = total_points * N_time * N_omega;
         std::cout << "\n=== Summary ===\n";
         std::cout << "Total spatial points: " << total_points << "\n";
@@ -355,7 +444,11 @@ int main(int argc, char** argv) {
                   << (6 * mb_per_file) << " MB total\n";
     }
 
-    MPI_Barrier(MPI_COMM_WORLD);
+    // Only synchronize if all ranks completed normally.
+    // Skip barrier on early exit to avoid deadlock when ranks stop at different times.
+    if (!timed_out) {
+        MPI_Barrier(MPI_COMM_WORLD);
+    }
     MPI_Finalize();
     return 0;
 }       
