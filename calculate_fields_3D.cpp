@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
 
     auto t0 = std::chrono::high_resolution_clock::now();
 
-    const std::string in_fname = "data/points.csv";
+    const std::string in_fname = "data/points_transformed.csv";
 
     std::vector<Point> my_points;
     std::int64_t total_points = 0;

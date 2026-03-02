@@ -3,3 +3,5 @@ data/
 points.csv
 calculate_fields_3D
 produce_points_for_scan_3D
+lorentz_transform_position
+lorentz_transform_EMField
