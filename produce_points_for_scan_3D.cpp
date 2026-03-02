@@ -50,6 +50,7 @@ Vec3 Oprime_to_O(double d_OAD, double f, const Vec3& rp)
 }
 
 int main(){
+    std::system("mkdir -p data");
     Params params;
     double f = params.f_f;
     double d_OAD = params.d_OAD;
@@ -64,9 +65,9 @@ int main(){
     std::vector<std::vector<std::vector<Vec3>>> grid(Nx, std::vector<std::vector<Vec3>>(Ny, std::vector<Vec3>(Nz)));
 
     // Fill grid: here i indexes x, j indexes y, k indexes z
-    std::ofstream csv("points.csv");
+    std::ofstream csv("data/points.csv");
     csv << std::fixed << std::setprecision(12);
-    csv << "i,j,k,x,y,z\n";
+    csv << "t,h,i,j,k,x,y,z\n";
 
     for (int i = 0; i < Nx; ++i) {
         double x = x_min + i * x_step;
@@ -76,7 +77,7 @@ int main(){
                 double z = z_focal + z_min + k * z_step;
                 Vec3 rp = { x, y, z };
                 const Vec3 &v = Oprime_to_O(d_OAD, f, rp);
-                csv << i << "," << j << "," << k << ","
+                csv << 0 << ","<< 0 << "," << i << "," << j << "," << k << ","
                     << v[0] << "," << v[1] << "," << v[2] << "\n";
             }
         }
