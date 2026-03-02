@@ -38,8 +38,8 @@ namespace {
 }
 
 struct Point {
-    double x, y, z;
-    int i_idx, j_idx, k_idx;  // Grid indices from CSV
+    double t, x, y, z;        // spacetime coordinates
+    int h_idx, i_idx, j_idx, k_idx;  // Grid indices from CSV, still 3-index as there is only one time point
 };
 
 int main(int argc, char** argv) {
@@ -47,14 +47,11 @@ int main(int argc, char** argv) {
     int rank = 0, ntasks = 1;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &ntasks);
-    if (rank == 0) {
-    std::system("mkdir -p data");
-    }
     MPI_Barrier(MPI_COMM_WORLD);
 
     auto t0 = std::chrono::high_resolution_clock::now();
 
-    const std::string in_fname = "points.csv";
+    const std::string in_fname = "data/points.csv";
 
     std::vector<Point> my_points;
     std::int64_t total_points = 0;
@@ -74,12 +71,12 @@ int main(int argc, char** argv) {
         std::string line;
         std::getline(infile, line);
         
-        // Read CSV format: i,j,k,x,y,z
-        int i_idx, j_idx, k_idx;
-        double x, y, z;
+        // Read CSV format: t,h,i,j,k,x,y,z
+        int h_idx, i_idx, j_idx, k_idx;
+        double x, y, z, t;
         char comma;
-        while (infile >> i_idx >> comma >> j_idx >> comma >> k_idx >> comma >> x >> comma >> y >> comma >> z) {
-            all_points.push_back(Point{x, y, z, i_idx, j_idx, k_idx});
+        while (infile >> t >> comma >> h_idx >> comma >> i_idx >> comma >> j_idx >> comma >> k_idx >> comma >> x >> comma >> y >> comma >> z) {
+            all_points.push_back(Point{t,x, y, z, h_idx, i_idx, j_idx, k_idx});
         }
         infile.close();
 
@@ -102,21 +99,25 @@ int main(int argc, char** argv) {
             offset += mycount;
         }
 
-        // Flatten points: [x,y,z, x,y,z, ...]
+        // Flatten points: [t,x,y,z, t,x,y,z, ...]
+        // now we consider the four vector as we need lorentz transform
         std::vector<double> flat_coords;
-        flat_coords.reserve(total_points * 3);
+        flat_coords.reserve(total_points * 4);  // 4 elements per point: t, x, y, z
         for (auto &pt : all_points) {
+            flat_coords.push_back(pt.t);
             flat_coords.push_back(pt.x);
             flat_coords.push_back(pt.y);
             flat_coords.push_back(pt.z);
         }
 
         // Flatten grid indices
-        std::vector<int> flat_i_idx, flat_j_idx, flat_k_idx;
+        std::vector<int> flat_h_idx, flat_i_idx, flat_j_idx, flat_k_idx;
+        flat_h_idx.reserve(total_points);
         flat_i_idx.reserve(total_points);
         flat_j_idx.reserve(total_points);
         flat_k_idx.reserve(total_points);
         for (auto &pt : all_points) {
+            flat_h_idx.push_back(pt.h_idx);
             flat_i_idx.push_back(pt.i_idx);
             flat_j_idx.push_back(pt.j_idx);
             flat_k_idx.push_back(pt.k_idx);
@@ -125,8 +126,8 @@ int main(int argc, char** argv) {
         // Build counts/displs for coordinates (in units of doubles)
         std::vector<int> counts_elems(ntasks), displs_elems(ntasks);
         for (int r = 0; r < ntasks; ++r) {
-            counts_elems[r] = counts_pts[r] * 3;
-            displs_elems[r] = displs_pts[r] * 3;
+            counts_elems[r] = counts_pts[r] * 4;
+            displs_elems[r] = displs_pts[r] * 4;
         }
 
         // Broadcast
@@ -134,17 +135,22 @@ int main(int argc, char** argv) {
         MPI_Bcast(counts_pts.data(), ntasks, MPI_INT, 0, MPI_COMM_WORLD);
 
         int my_count_pts = counts_pts[rank];
-        std::vector<double> my_flat_coords(my_count_pts * 3);
+        std::vector<double> my_flat_coords(my_count_pts * 4);  // t,x,y,z for each point
+        std::vector<int> my_h_idx(my_count_pts);
         std::vector<int> my_i_idx(my_count_pts);
         std::vector<int> my_j_idx(my_count_pts);
         std::vector<int> my_k_idx(my_count_pts);
 
         // Scatterv coordinates
         MPI_Scatterv(flat_coords.data(), counts_elems.data(), displs_elems.data(), MPI_DOUBLE,
-                     my_flat_coords.data(), my_count_pts * 3, MPI_DOUBLE,
+                     my_flat_coords.data(), my_count_pts * 4, MPI_DOUBLE,
                      0, MPI_COMM_WORLD);
 
         // Scatterv grid indices
+        MPI_Scatterv(flat_h_idx.data(), counts_pts.data(), displs_pts.data(), MPI_INT,
+                     my_h_idx.data(), my_count_pts, MPI_INT,
+                     0, MPI_COMM_WORLD);
+
         MPI_Scatterv(flat_i_idx.data(), counts_pts.data(), displs_pts.data(), MPI_INT,
                      my_i_idx.data(), my_count_pts, MPI_INT,
                      0, MPI_COMM_WORLD);
@@ -160,10 +166,11 @@ int main(int argc, char** argv) {
         // Reconstruct my_points
         my_points.reserve(my_count_pts);
         for (int i = 0; i < my_count_pts; ++i) {
-            double xx = my_flat_coords[3*i + 0];
-            double yy = my_flat_coords[3*i + 1];
-            double zz = my_flat_coords[3*i + 2];
-            my_points.push_back(Point{xx, yy, zz, my_i_idx[i], my_j_idx[i], my_k_idx[i]});
+            double tt = my_flat_coords[4*i + 0];
+            double xx = my_flat_coords[4*i + 1];
+            double yy = my_flat_coords[4*i + 2];
+            double zz = my_flat_coords[4*i + 3];
+            my_points.push_back(Point{tt, xx, yy, zz, my_h_idx[i], my_i_idx[i], my_j_idx[i], my_k_idx[i]});
         }
 
     } else {
@@ -172,14 +179,19 @@ int main(int argc, char** argv) {
         MPI_Bcast(counts_pts.data(), ntasks, MPI_INT, 0, MPI_COMM_WORLD);
 
         int my_count_pts = counts_pts[rank];
-        std::vector<double> my_flat_coords(my_count_pts * 3);
+        std::vector<double> my_flat_coords(my_count_pts * 4);  // t,x,y,z for each point
+        std::vector<int> my_h_idx(my_count_pts);
         std::vector<int> my_i_idx(my_count_pts);
         std::vector<int> my_j_idx(my_count_pts);
         std::vector<int> my_k_idx(my_count_pts);
 
         // Scatterv receives
         MPI_Scatterv(nullptr, nullptr, nullptr, MPI_DOUBLE,
-                     my_flat_coords.data(), my_count_pts * 3, MPI_DOUBLE,
+                     my_flat_coords.data(), my_count_pts * 4, MPI_DOUBLE,
+                     0, MPI_COMM_WORLD);
+
+        MPI_Scatterv(nullptr, nullptr, nullptr, MPI_INT,
+                     my_h_idx.data(), my_count_pts, MPI_INT,
                      0, MPI_COMM_WORLD);
 
         MPI_Scatterv(nullptr, nullptr, nullptr, MPI_INT,
@@ -197,16 +209,18 @@ int main(int argc, char** argv) {
         // Reconstruct my_points
         my_points.reserve(my_count_pts);
         for (int i = 0; i < my_count_pts; ++i) {
-            double xx = my_flat_coords[3*i + 0];
-            double yy = my_flat_coords[3*i + 1];
-            double zz = my_flat_coords[3*i + 2];
-            my_points.push_back(Point{xx, yy, zz, my_i_idx[i], my_j_idx[i], my_k_idx[i]});
+            double tt = my_flat_coords[4*i + 0];
+            double xx = my_flat_coords[4*i + 1];
+            double yy = my_flat_coords[4*i + 2];
+            double zz = my_flat_coords[4*i + 3];
+            my_points.push_back(Point{tt, xx, yy, zz, my_h_idx[i], my_i_idx[i], my_j_idx[i], my_k_idx[i]});
         }
     }
 
     auto t_after_dist = std::chrono::high_resolution_clock::now();
 
     // Generate omega and time grids
+    // Keeping the time grid generation, but for now it will be only one point
     std::vector<double> omega_grid(N_omega);
     for (int w = 0; w < N_omega; ++w) {
         omega_grid[w] = omega_min + w * delta_omega;
@@ -253,7 +267,7 @@ int main(int argc, char** argv) {
     p.mpi_rank = rank;
     p.first_call = true;
 
-    // Triple nested loop: spatial points → time → omega
+    // Triple nested loop: spatial points → time (fixed) → omega
     std::size_t processed = 0;
     const std::complex<double> I(0.0, 1.0);
 
@@ -264,7 +278,7 @@ int main(int argc, char** argv) {
         p.zP = pt.z;
 
         for (int t_idx = 0; t_idx < N_time; ++t_idx) {
-            p.t = time_grid[t_idx];  // Set time in Params
+            p.t = pt.t;  // need to change this part to read the t in csv file
 
             for (int w = 0; w < N_omega; ++w) {
                 double omega_w = omega_grid[w];
