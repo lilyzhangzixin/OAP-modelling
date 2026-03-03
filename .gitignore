@@ -1,7 +1,25 @@
 node_modules/
-data/
-points.csv
+# Compiled executables (no extension on Mac/Linux)
 calculate_fields_3D
 produce_points_for_scan_3D
+# Object files and build artifacts
+*.o
+*.a
+*.so
+*.out
+
+# Output data files
+*.bin
+*.csv
+
+# Checkpoint files
+checkpoint.rank*.txt
+
+# Settings
+Params.h
+
+# data folder
+data/
+
 lorentz_transform_position
 lorentz_transform_EMField

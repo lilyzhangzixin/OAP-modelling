@@ -5,24 +5,13 @@
 #include <fstream>
 #include <iomanip>
 #include "Params.h"
+#include "grid_setting.h"
 
+using namespace grid_settings;
 // Outputting the position vector in Lab frame on a 3D grid with shape Nx * Ny * Nz
 // i = x-index, j = y-index, k = z-index
 // Output in csv format
 
-namespace {
-    constexpr double x_min = -1e-6;
-    constexpr double x_max = 1e-6;
-    constexpr int Nx       = 30;
-    
-    constexpr double y_min = -1e-6;
-    constexpr double y_max = 1e-6;
-    constexpr int Ny       = 30;
-    
-    constexpr double z_min = 0.0;
-    constexpr double z_max = 0.0;
-    constexpr int Nz       = 1;
-}
 
 using Vec3 = std::array<double,3>; // a vector
 
