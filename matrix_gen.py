@@ -126,10 +126,15 @@ class Beam:
 
 lambda_0 = 1e-6
 
-# enter the beam profile here
-Beam1 = Beam('Beam1', 0.46e-6, np.array([-0.4976, 0.8387, -0.2215]), 2*np.pi*c/lambda_0, 92.25, 18.789e-15, 2)
-Beam2 = Beam('Beam2', 0.46e-6, np.array([-0.4975, -0.8387, -0.2215]), 2*np.pi*c/lambda_0, 92.25, 18.789e-15, 2)
-Beam3 = Beam('Beam3', 0.92e-6, np.array([0.9511, 0, -0.3090]), 2*np.pi*c/lambda_0, 500, 18.789e-15, 2)
+# Test beam: already in the coplanar frame, so no boost needed, just rotation
+Beam1 = Beam('Beam1', 0.46e-6, np.array([-1, 0.0, 0.]), 2*np.pi*c/lambda_0, 92.25, 18.789e-15, 2)
+Beam2 = Beam('Beam2', 0.46e-6, np.array([0, 1, -0]), 2*np.pi*c/lambda_0, 92.25, 18.789e-15, 2)
+Beam3 = Beam('Beam3', 0.92e-6, np.array([1/np.sqrt(2), -1/np.sqrt(2), 0.001]), 2*np.pi*c/lambda_0, 500, 18.789e-15, 2)
+
+# # Realistic beam profile
+# Beam1 = Beam('Beam1', 0.46e-6, np.array([-0.4976, 0.8387, -0.2215]), 2*np.pi*c/lambda_0, 92.25, 18.789e-15, 2)
+# Beam2 = Beam('Beam2', 0.46e-6, np.array([-0.4975, -0.8387, -0.2215]), 2*np.pi*c/lambda_0, 92.25, 18.789e-15, 2)
+# Beam3 = Beam('Beam3', 0.92e-6, np.array([0.9511, 0, -0.3090]), 2*np.pi*c/lambda_0, 500, 18.789e-15, 2)
         
 def Find_Boost(Beam1, Beam2, Beam3):
     """
