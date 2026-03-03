@@ -92,14 +92,6 @@ int main(int argc, char** argv) {
                   << safety_margin << " s)\n";
     }
 
-    // ── Walltime limit ──────────────────────────────────────────────────────
-    const double walltime_limit = parse_walltime(argc, argv); // seconds; -1 = unlimited
-    const double safety_margin  = 120.0;                      // stop this many seconds before limit
-    if (rank == 0 && walltime_limit > 0.0) {
-        std::cout << "Walltime limit: " << walltime_limit << " s  (safety margin: "
-                  << safety_margin << " s)\n";
-    }
-
     const std::string in_fname = "data/points_transformed.csv";
 
     std::vector<Point> my_points;
@@ -338,7 +330,9 @@ int main(int argc, char** argv) {
     p.first_call = true;
 
     // Triple nested loop: spatial points → time → omega
-    std::size_t processed = 0;
+
+    // The line below is commented as there is a redefination error
+    // std::size_t processed = 0; 
     bool timed_out = false;
     const std::complex<double> I(0.0, 1.0);
 
