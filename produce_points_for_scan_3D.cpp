@@ -55,7 +55,7 @@ int main(){
 
     // Fill grid: here i indexes x, j indexes y, k indexes z
     std::ofstream csv("data/points.csv");
-    csv << std::fixed << std::setprecision(12);
+    csv << std::fixed << std::setprecision(24);
     csv << "t,h,i,j,k,x,y,z\n";
 
     for (int i = 0; i < Nx; ++i) {

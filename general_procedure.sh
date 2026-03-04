@@ -5,7 +5,7 @@ python matrix_gen.py
 
 ./lorentz_transform_position Inverse
 
-mpirun -n 10 ./calculate_fields_3D
+mpirun -n 9 ./calculate_fields_3D
 sh combine_files.sh
 
 python lorentz_transform_EMField.py Forward

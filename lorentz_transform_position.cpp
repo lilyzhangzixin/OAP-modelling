@@ -66,6 +66,7 @@ int main(int argc, char** argv){
         std::cerr << "Failed to open output file " << out_fname << "\n";
         return 1;
     }
+   outfile << std::fixed << std::setprecision(12);
     outfile << "t,h,i,j,k,x,y,z\n";
     for (const auto& p : all_points) {
         double new_t = (lorentz_matrix[0][0]*p.t*c + lorentz_matrix[0][1]*p.x + lorentz_matrix[0][2]*p.y + lorentz_matrix[0][3]*p.z) / c;

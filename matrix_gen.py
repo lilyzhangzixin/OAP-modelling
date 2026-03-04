@@ -235,6 +235,56 @@ def Find_Boost_Rotate(beta_vec, N):
 
 print("The Lorentz boost matrix is:")
 Boost_Rotated = Find_Boost_Rotate(beta_vec, N)
+
+
+# try a simple rotation matrix along z
+
+Boost_Rotated = np.array([[1, 0, 0, 0],
+                         [0, np.cos(np.radians(30)), -np.sin(np.radians(30)), 0],
+                         [0, np.sin(np.radians(30)),  np.cos(np.radians(30)), 0],
+                         [0, 0, 0, 1]])
+
+# try a simple rotation matrix along y
+Boost_Rotated = np.array([[1, 0, 0, 0],
+                          [0, np.cos(np.radians(30)), 0, np.sin(np.radians(30))],
+                          [0, 0, 1, 0],
+                          [0, -np.sin(np.radians(30)), 0, np.cos(np.radians(30))]])
+
+# try a simple rotation matrix along x
+Boost_Rotated = np.array([[1, 0, 0, 0],
+                          [0, 1, 0, 0],
+                          [0, 0, np.cos(np.radians(30)), -np.sin(np.radians(30))],
+                          [0, 0, np.sin(np.radians(30)),  np.cos(np.radians(30))]])
+
+# Try a pure boost along x-axis
+beta = 0.1
+Boost_Rotated = np.array([
+    [1/np.sqrt(1-beta**2), -beta/np.sqrt(1-beta**2), 0, 0],
+    [-beta/np.sqrt(1-beta**2), 1/np.sqrt(1-beta**2), 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1]
+])
+
+# Try a pure boost along y-axis
+# Boost_Rotated = np.array([
+#     [1/np.sqrt(1-beta**2), 0, -beta/np.sqrt(1-beta**2), 0],
+#     [0, 1, 0, 0],
+#     [-beta/np.sqrt(1-beta**2), 0, 1/np.sqrt(1-beta**2), 0],
+#     [0, 0, 0, 1]
+# ])
+
+# # # Along z axis
+# beta_z = 0.9
+# Boost_Rotated = np.array([
+#     [1/np.sqrt(1-beta_z**2), 0, 0, -beta_z/np.sqrt(1-beta_z**2)],
+#     [0, 1, 0, 0],
+#     [0, 0, 1, 0],
+#     [-beta_z/np.sqrt(1-beta_z**2), 0, 0, 1/np.sqrt(1-beta_z**2)]
+# ])
+
+# Nothing
+# Boost_Rotated = np.eye(4)
+
 Boost_Rotated_Inverse = np.linalg.inv(Boost_Rotated)
 print(Boost_Rotated)
 with open('data/lorentz_transform_matrix.txt', 'w') as f:
