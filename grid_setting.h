@@ -1,13 +1,13 @@
 #pragma once
 
 namespace grid_settings{
-    constexpr double x_min = -1e-6;
-    constexpr double x_max = 1e-6;
-    constexpr int Nx       = 30;
+    constexpr double x_min = -1.5e-6;
+    constexpr double x_max = 1.5e-6;
+    constexpr int Nx       = 50;
     
-    constexpr double y_min = -1e-6;
-    constexpr double y_max = 1e-6;
-    constexpr int Ny       = 30;
+    constexpr double y_min = -1.5e-6;
+    constexpr double y_max = 1.5e-6;
+    constexpr int Ny       = 50;
     
     constexpr double z_min = 0.0;
     constexpr double z_max = 0.0;

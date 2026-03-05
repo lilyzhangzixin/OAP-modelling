@@ -239,39 +239,27 @@ Boost_Rotated = Find_Boost_Rotate(beta_vec, N)
 
 # try a simple rotation matrix along z
 
+rot_angle = 0.0  # degrees
+
 Boost_Rotated = np.array([[1, 0, 0, 0],
-                         [0, np.cos(np.radians(30)), -np.sin(np.radians(30)), 0],
-                         [0, np.sin(np.radians(30)),  np.cos(np.radians(30)), 0],
+                         [0, np.cos(np.radians(rot_angle)), -np.sin(np.radians(rot_angle)), 0],
+                         [0, np.sin(np.radians(rot_angle)),  np.cos(np.radians(rot_angle)), 0],
                          [0, 0, 0, 1]])
 
-# try a simple rotation matrix along y
-Boost_Rotated = np.array([[1, 0, 0, 0],
-                          [0, np.cos(np.radians(30)), 0, np.sin(np.radians(30))],
-                          [0, 0, 1, 0],
-                          [0, -np.sin(np.radians(30)), 0, np.cos(np.radians(30))]])
+# # try a simple rotation matrix along y
+# Boost_Rotated = np.array([[1, 0, 0, 0],
+#                           [0, np.cos(np.radians(30)), 0, np.sin(np.radians(30))],
+#                           [0, 0, 1, 0],
+#                           [0, -np.sin(np.radians(30)), 0, np.cos(np.radians(30))]])
 
-# try a simple rotation matrix along x
-Boost_Rotated = np.array([[1, 0, 0, 0],
-                          [0, 1, 0, 0],
-                          [0, 0, np.cos(np.radians(30)), -np.sin(np.radians(30))],
-                          [0, 0, np.sin(np.radians(30)),  np.cos(np.radians(30))]])
+# # try a simple rotation matrix along x
+# Boost_Rotated = np.array([[1, 0, 0, 0],
+#                           [0, 1, 0, 0],
+#                           [0, 0, np.cos(np.radians(30)), -np.sin(np.radians(30))],
+#                           [0, 0, np.sin(np.radians(30)),  np.cos(np.radians(30))]])
 
 # Try a pure boost along x-axis
-beta = 0.1
-Boost_Rotated = np.array([
-    [1/np.sqrt(1-beta**2), -beta/np.sqrt(1-beta**2), 0, 0],
-    [-beta/np.sqrt(1-beta**2), 1/np.sqrt(1-beta**2), 0, 0],
-    [0, 0, 1, 0],
-    [0, 0, 0, 1]
-])
 
-# Try a pure boost along y-axis
-# Boost_Rotated = np.array([
-#     [1/np.sqrt(1-beta**2), 0, -beta/np.sqrt(1-beta**2), 0],
-#     [0, 1, 0, 0],
-#     [-beta/np.sqrt(1-beta**2), 0, 1/np.sqrt(1-beta**2), 0],
-#     [0, 0, 0, 1]
-# ])
 
 # # # Along z axis
 # beta_z = 0.9
