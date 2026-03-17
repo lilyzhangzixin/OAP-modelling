@@ -1,0 +1,23 @@
+What I did to "recreate" the focal plane patterns:
+1. the actual 3D coordinates corresponding to the focal plane in the boosted frame are calculated using lorentz_transform_position.cpp
+2. the fields are calculated from produce_points >> calculate_fields
+3. the field components in the boosted frame are obtained with transform_fields_back and then lorentz_transform_EMfield
+4. If you run with the current grid settings and Params in this folder, you will see Ex as a single spot, Ey and Ez split into two lobes but elliptical
+5. the i and j indices currently still refer to the x and y coordinates in the OAP frame
+
+
+
+For osiris injection (and for any coordinates you would like to observe the fields on):
+Boosted frame: (t,x,y,z)
+>> ILT >> OAP frame (t',x',y',z')
+>>produce_points >> lab frame
+>> calculate_fields >> fields in lab frame
+>> transform_fields_back >> fields in OAP frame 
+lorentz_transform_position >> fields in boosted frame
+
+To-do:
+1. Output a mesh of boosted frame coordinates (for example, what is the grid you need in osiris)
+2. create lorentz_transform_to_OAP_frame.cpp to take in the mesh and output points_OAPframe.csv
+3. modify produce points file to take in points_OAPframe.csv and output points_labframe.csv
+4. For plotting, I suggest plotting against actual x,y,z,t coordinates, rather than h,i,j,k indices to avoid confusion
+
