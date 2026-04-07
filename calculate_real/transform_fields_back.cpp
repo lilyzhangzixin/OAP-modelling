@@ -1,0 +1,234 @@
+// transform_fields_back.cpp
+//
+// Reads Ex_all.bin, Ey_all.bin, Ez_all.bin, Bx_all.bin, By_all.bin, Bz_all.bin
+// produced by calculate_fields_3D + combine_files.sh
+// and writes Ex_prime_all.bin, Ey_prime_all.bin, Ez_prime_all.bin, 
+// Bx_prime_all.bin, By_prime_all.bin, Bz_prime_all.bin which are the field
+// components expressed in the O'-frame basis.
+//
+// The O' → O coordinate transform in produce_points_for_scan_3D.cpp is:
+//
+//   r_O = Ry(-θ) * r_O'  +  t
+//
+// where  A = d_OAD² / (4f),  θ = atan(d_OAD / (f − A))
+//
+// Field vectors are axial vectors, so the same rotation applies but without the translation:
+//
+//   E_O' = Ry(+θ) * E_O
+//
+//          ⎡  cos θ   0   sin θ ⎤   ⎡ Ex ⎤
+//        = ⎢    0     1     0   ⎥ · ⎢ Ey ⎥
+//          ⎣ −sin θ   0   cos θ ⎦   ⎣ Ez ⎦
+//
+// Binary record layout (28 bytes):
+//   [int i_idx][int j_idx][int k_idx][int omega_idx][int t_idx]
+//   [double real]
+//
+// Usage:
+//   ./transform_fields_back            (reads/writes from data/ sub-directory)
+//   ./transform_fields_back <data_dir> (optional: specify a different directory)
+
+#include <cmath>
+#include <complex>
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include "Params.h"
+
+// ─── Binary record helpers ────────────────────────────────────────────────────
+
+struct Record {
+    int    i_idx, j_idx, k_idx;
+    int    omega_idx, t_idx;
+    double re;
+};
+
+static constexpr std::size_t RECORD_BYTES = 5 * sizeof(int) + 1 * sizeof(double); // 28
+
+static bool read_record(std::ifstream& f, Record& r) {
+    if (!f.read(reinterpret_cast<char*>(&r.i_idx),    sizeof(int)))    return false;
+    if (!f.read(reinterpret_cast<char*>(&r.j_idx),    sizeof(int)))    return false;
+    if (!f.read(reinterpret_cast<char*>(&r.k_idx),    sizeof(int)))    return false;
+    if (!f.read(reinterpret_cast<char*>(&r.omega_idx),sizeof(int)))    return false;
+    if (!f.read(reinterpret_cast<char*>(&r.t_idx),    sizeof(int)))    return false;
+    if (!f.read(reinterpret_cast<char*>(&r.re),       sizeof(double))) return false;
+    return true;
+}
+
+static void write_record(std::ofstream& f, const Record& r) {
+    f.write(reinterpret_cast<const char*>(&r.i_idx),    sizeof(int));
+    f.write(reinterpret_cast<const char*>(&r.j_idx),    sizeof(int));
+    f.write(reinterpret_cast<const char*>(&r.k_idx),    sizeof(int));
+    f.write(reinterpret_cast<const char*>(&r.omega_idx),sizeof(int));
+    f.write(reinterpret_cast<const char*>(&r.t_idx),    sizeof(int));
+    f.write(reinterpret_cast<const char*>(&r.re),       sizeof(double));
+}
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
+
+int main(int argc, char** argv) {
+    // Optional: let the user pass the data directory as a CLI argument
+    std::string data_dir = "data";
+    if (argc >= 2) data_dir = argv[1];
+
+    // ── Compute the rotation angle θ from physical parameters ────────────────
+    Params params;
+    const double d_OAD = params.d_OAD;
+    const double f     = params.f_f;
+    const double A     = d_OAD * d_OAD / (4.0 * f);
+    const double theta = std::atan(d_OAD / (f - A));   // same as produce_points_for_scan_3D.cpp
+
+    const double c_theta =  std::cos(theta);
+    const double s_theta =  std::sin(theta);
+
+    //  Ry(+θ)  —  inverse of the Ry(-θ) used in produce_points_for_scan_3D.cpp
+    //
+    //   Ex' =  cos θ * Ex  +  sin θ * Ez
+    //   Ey' =  Ey
+    //   Ez' = -sin θ * Ex  +  cos θ * Ez
+    //
+    // Because Ry(+θ) is real, it applies identically to Re and Im parts.
+
+    std::cout << "Transform parameters:\n"
+              << "  d_OAD = " << d_OAD << " m\n"
+              << "  f     = " << f     << " m\n"
+              << "  A     = " << A     << " m\n"
+              << "  theta = " << theta << " rad (" << (theta * 180.0 / M_PI) << " deg)\n\n";
+
+    // ── Open input files ──────────────────────────────────────────────────────
+    const std::string ex_in_path = data_dir + "/Ex_all.bin";
+    const std::string ey_in_path = data_dir + "/Ey_all.bin";
+    const std::string ez_in_path = data_dir + "/Ez_all.bin";
+    const std::string bx_in_path = data_dir + "/Bx_all.bin";
+    const std::string by_in_path = data_dir + "/By_all.bin";
+    const std::string bz_in_path = data_dir + "/Bz_all.bin";
+
+    std::ifstream ex_in(ex_in_path, std::ios::binary);
+    std::ifstream ey_in(ey_in_path, std::ios::binary);
+    std::ifstream ez_in(ez_in_path, std::ios::binary);
+    std::ifstream bx_in(bx_in_path, std::ios::binary);
+    std::ifstream by_in(by_in_path, std::ios::binary);
+    std::ifstream bz_in(bz_in_path, std::ios::binary);
+
+    if (!ex_in) { std::cerr << "Error: cannot open " << ex_in_path << "\n"; return 1; }
+    if (!ey_in) { std::cerr << "Error: cannot open " << ey_in_path << "\n"; return 1; }
+    if (!ez_in) { std::cerr << "Error: cannot open " << ez_in_path << "\n"; return 1; }
+    if (!bx_in) { std::cerr << "Error: cannot open " << bx_in_path << "\n"; return 1; }
+    if (!by_in) { std::cerr << "Error: cannot open " << by_in_path << "\n"; return 1; }
+    if (!bz_in) { std::cerr << "Error: cannot open " << bz_in_path << "\n"; return 1; }
+
+    // ── Open output files ─────────────────────────────────────────────────────
+    const std::string ex_out_path = data_dir + "/Ex_prime_all.bin";
+    const std::string ey_out_path = data_dir + "/Ey_prime_all.bin";
+    const std::string ez_out_path = data_dir + "/Ez_prime_all.bin";
+    const std::string bx_out_path = data_dir + "/Bx_prime_all.bin";
+    const std::string by_out_path = data_dir + "/By_prime_all.bin";
+    const std::string bz_out_path = data_dir + "/Bz_prime_all.bin";
+
+    std::ofstream ex_out(ex_out_path, std::ios::binary);
+    std::ofstream ey_out(ey_out_path, std::ios::binary);
+    std::ofstream ez_out(ez_out_path, std::ios::binary);
+    std::ofstream bx_out(bx_out_path, std::ios::binary);
+    std::ofstream by_out(by_out_path, std::ios::binary);
+    std::ofstream bz_out(bz_out_path, std::ios::binary);
+
+    if (!ex_out) { std::cerr << "Error: cannot open " << ex_out_path << " for write\n"; return 1; }
+    if (!ey_out) { std::cerr << "Error: cannot open " << ey_out_path << " for write\n"; return 1; }
+    if (!ez_out) { std::cerr << "Error: cannot open " << ez_out_path << " for write\n"; return 1; }
+    if (!bx_out) { std::cerr << "Error: cannot open " << bx_out_path << " for write\n"; return 1; }
+    if (!by_out) { std::cerr << "Error: cannot open " << by_out_path << " for write\n"; return 1; }
+    if (!bz_out) { std::cerr << "Error: cannot open " << bz_out_path << " for write\n"; return 1; }
+
+    // ── Read, transform, write record-by-record ───────────────────────────────
+    std::int64_t n_records = 0;
+    std::int64_t n_mismatch = 0;
+    Record rx, ry, rz, rbx, rby, rbz;
+
+    while (read_record(ex_in, rx) && read_record(ey_in, ry) && read_record(ez_in, rz) &&
+           read_record(bx_in, rbx) && read_record(by_in, rby) && read_record(bz_in, rbz)) {
+
+        // Sanity check: all three files should have the same index tuple
+        if (rx.i_idx    != ry.i_idx    || rx.i_idx    != rz.i_idx    || rx.i_idx    != rbx.i_idx    ||
+            rx.j_idx    != ry.j_idx    || rx.j_idx    != rz.j_idx    || rx.j_idx    != rbx.j_idx    ||
+            rx.k_idx    != ry.k_idx    || rx.k_idx    != rz.k_idx    || rx.k_idx    != rbx.k_idx    ||
+            rx.omega_idx != ry.omega_idx || rx.omega_idx != rz.omega_idx || rx.omega_idx != rbx.omega_idx ||
+            rx.t_idx    != ry.t_idx    || rx.t_idx    != rz.t_idx    || rx.t_idx    != rbx.t_idx) {
+            ++n_mismatch;
+            if (n_mismatch <= 10) {
+                std::cerr << "Warning: index mismatch at record " << n_records
+                          << "  Ex=(" << rx.i_idx << "," << rx.j_idx << "," << rx.k_idx << "," << rx.omega_idx << "," << rx.t_idx << ")"
+                          << "  Ey=(" << ry.i_idx << "," << ry.j_idx << "," << ry.k_idx << "," << ry.omega_idx << "," << ry.t_idx << ")"
+                          << "  Ez=(" << rz.i_idx << "," << rz.j_idx << "," << rz.k_idx << "," << rz.omega_idx << "," << rz.t_idx << ")\n"
+                          << "  Bx=(" << rbx.i_idx << "," << rbx.j_idx << "," << rbx.k_idx << "," << rbx.omega_idx << "," << rbx.t_idx << ")\n";
+            }
+        }
+
+        // Apply Ry(+θ) to both real and imaginary parts independently
+        //   Ex' = cos θ * Ex + sin θ * Ez
+        //   Ey' = Ey
+        //   Ez' = -sin θ * Ex + cos θ * Ez
+        //   (Same for B field)
+
+        Record out_x = rx;  // copy index fields from Ex record
+        Record out_y = rx;
+        Record out_z = rx;
+
+        out_x.re =  c_theta * rx.re + s_theta * rz.re;
+        out_y.re =  ry.re;
+        out_z.re = -s_theta * rx.re + c_theta * rz.re;
+
+        write_record(ex_out, out_x);
+        write_record(ey_out, out_y);
+        write_record(ez_out, out_z);
+
+        Record out_bx = rbx;  // copy index fields from Bx record
+        Record out_by = rbx;
+        Record out_bz = rbx;
+
+        out_bx.re =  c_theta * rbx.re + s_theta * rbz.re;
+        out_by.re =  rby.re;
+        out_bz.re = -s_theta * rbx.re + c_theta * rbz.re;
+
+        write_record(bx_out, out_bx);
+        write_record(by_out, out_by);
+        write_record(bz_out, out_bz);
+
+        ++n_records;
+
+        if (n_records % 10000 == 0) {
+            std::cout << "  Processed " << n_records << " records...\n";
+            ex_out.flush(); ey_out.flush(); ez_out.flush();
+            bx_out.flush(); by_out.flush(); bz_out.flush();
+        }
+    }
+
+    // Check for unexpected EOF on only one file (length mismatch)
+    bool ex_eof = ex_in.eof(), ey_eof = ey_in.eof(), ez_eof = ez_in.eof();
+    bool bx_eof = bx_in.eof(), by_eof = by_in.eof(), bz_eof = bz_in.eof();
+    if (ex_eof != ey_eof || ex_eof != ez_eof || ex_eof != bx_eof || ex_eof != by_eof || ex_eof != bz_eof) {
+        std::cerr << "Warning: input files have different lengths! \n";
+    }
+
+    ex_out.flush(); ey_out.flush(); ez_out.flush();
+    ex_in.close();  ey_in.close();  ez_in.close();
+    ex_out.close(); ey_out.close(); ez_out.close();
+
+    bx_out.flush(); by_out.flush(); bz_out.flush();
+    bx_in.close();  by_in.close();  bz_in.close();
+    bx_out.close(); by_out.close(); bz_out.close();
+
+    std::cout << "\nDone.\n"
+              << "  Records processed : " << n_records << "\n"
+              << "  Index mismatches  : " << n_mismatch << "\n"
+              << "  Output files      : " << ex_out_path << "\n"
+              << "                      " << ey_out_path << "\n"
+              << "                      " << ez_out_path << "\n"
+              << "                      " << bx_out_path << "\n"
+              << "                      " << by_out_path << "\n"
+              << "                      " << bz_out_path << "\n"
+              << "  Bytes per output  : " << (n_records * RECORD_BYTES) << " bytes each\n";
+
+    return (n_mismatch > 0) ? 2 : 0;
+}

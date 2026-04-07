@@ -3,6 +3,10 @@ node_modules/
 calculate_fields_3D
 produce_points_for_scan_3D
 transform_fields_back
+calculate_Ex_real
+calculate_Ex_real_2
+calculate_Exz_real
+
 # Object files and build artifacts
 *.o
 *.a
@@ -18,6 +22,10 @@ checkpoint.rank*.txt
 
 # Settings
 Params.h
+grid_setting.h
+
+# libraries
+cuba.h
 
 # data folder
 data/

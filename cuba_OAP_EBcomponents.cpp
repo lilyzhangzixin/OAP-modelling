@@ -39,9 +39,9 @@ static void compute_g(double x, double y,
     double u = std::sqrt(dx*dx + dy*dy + (dz)*(dz));
     
     // term2: (1 - 1/(i*k*u)) / u^2
-    // k includes OMEGA dependence
+    // k includes omega dependence
     double c = 3.0e8;
-    double k = 2.0 * M_PI / p.wavelength + p.OMEGA / c;
+    double k = 2.0 * M_PI / p.wavelength ;
     C term2 = 1.0 - 1.0 / (I * k * u);
     term2 /= (u * u);
 
@@ -100,16 +100,17 @@ static int integrand_EB(const int *ndim, const double x[], const int *ncomp,
     double u_dist = std::sqrt((xp - p->xP)*(xp - p->xP) + (yp - p->yP)*(yp - p->yP) + (z - p->zP)*(z - p->zP));
     
     // phase and envelope A
-    // k includes OMEGA dependence
+    // k includes omega (wavelength) dependence
     double c = 3.0e8;
-    double k = 2.0 * M_PI / p->wavelength + p->OMEGA / c;
-    double phase = k * (p->z0_prime + 1.0 / 4.0 / p->f_f * p->d_OAD * p->d_OAD - z + u_dist);
+    double k = 2.0 * M_PI / p->wavelength;
+    double omega = k * c;
+    double phase = k * (p->z0_prime + 1.0 / 4.0 / p->f_f * p->d_OAD * p->d_OAD - z + u_dist) - omega * p->t;
     // rectangular super-Gaussian
     double inside = std::pow(((xp - p->d_OAD) / p->sigma_x), p->n) + std::pow((yp / p->sigma_y), p->n);
     double A = p->A0 * std::exp(-0.5 * std::log(2) * inside);
     
     // Output complex integrands (no std::real applied)
-    C common_factor_E = -I * std::exp(I * phase) * A;
+    C common_factor_E = I * std::exp(I * phase) * A;
     C val_Ex = common_factor_E * gEx;
     C val_Ey = common_factor_E * gEy;
     C val_Ez = common_factor_E * gEz;
@@ -157,7 +158,9 @@ std::array<std::complex<double>,6> computeEBIntegrals(Params& params) {
     int mineval = 0, maxeval = 500000, key = 0;
     double integral[12], error[12], prob[12];
     int neval = 0, fail = 0, nregions = 0;
+    static bool printed_once = false;
 
+    auto t0 = std::chrono::high_resolution_clock::now();
 
     Cuhre(ndim, ncomp, integrand_EB, &params, nvec,
         epsrel, epsabs, verbose,
@@ -165,12 +168,23 @@ std::array<std::complex<double>,6> computeEBIntegrals(Params& params) {
         &nregions, &neval, &fail,
         integral, error, prob);
     
+    auto t1 = std::chrono::high_resolution_clock::now();
+    double dt = std::chrono::duration<double>(t1 - t0).count();
+    if (!printed_once && params.mpi_rank == 0) {
+        printed_once = true;
+        std::cout << "[ExEz_real] Cuhre time: " << dt
+                  << " s, neval=" << neval
+                  << ", nregions=" << nregions
+                  << ", fail=" << fail
+                  << ", error=" << error[0]
+                  << std::endl;
+    }
+
     double wavelength = params.wavelength;
-    double OMEGA = params.OMEGA;
     double c = 3.0e8;
-    double omega = 2.0 * M_PI * c / wavelength + OMEGA;
+    double omega = 2.0 * M_PI * c / wavelength;
     double t = params.t;
-    const C pre_factor = I / wavelength * std::exp(-I * omega * t);
+    const double pre_factor = 1.0 / wavelength;
 
     // Reconstruct 6 complex numbers from 12 real values
     // No spectral pre-factor needed (time-domain approach)
